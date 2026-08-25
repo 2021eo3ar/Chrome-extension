@@ -1,272 +1,435 @@
-# HubSpot CRM Data Extractor - Chrome Extension
+# HubSpot CRM Data Extractor
 
-A powerful Chrome Extension built with **React.js** and **TailwindCSS** that extracts Contacts, Deals, and Tasks from HubSpot CRM, stores them locally, and displays them in a beautiful popup dashboard.
+A **Manifest V3 Chrome extension** that extracts Contacts, Deals, and Tasks from HubSpot CRM pages and provides a local dashboard for searching, filtering, managing, and exporting the collected data.
 
-![Version](https://img.shields.io/badge/version-1.0.0-blue.svg)
-![Manifest](https://img.shields.io/badge/manifest-v3-green.svg)
-![React](https://img.shields.io/badge/React-18.2-61dafb.svg)
-![TailwindCSS](https://img.shields.io/badge/TailwindCSS-3.4-06b6d4.svg)
+The project focuses on browser extension architecture, DOM extraction from a dynamic React application, cross-context messaging, and reliable local data persistence.
 
-## ✨ Features
+---
 
-### Core Features
-- 📊 **Extract Data** - Automatically extract Contacts, Deals, and Tasks from HubSpot
-- 💾 **Local Storage** - All data stored securely in Chrome's local storage
-- 🔍 **Search & Filter** - Quickly find records with real-time search
-- 🗑️ **Delete Records** - Remove individual records with one click
-- 🎨 **Modern UI** - Beautiful React dashboard with TailwindCSS dark theme
+## ✨ What It Does
 
-### Bonus Features
-- 📤 **Export Data** - Export to JSON or CSV formats
-- 🔄 **Real-time Sync** - Automatic sync across browser tabs using `chrome.storage.onChanged`
-- 👁️ **Visual Feedback** - Shadow DOM status indicator during extraction
-- 🔔 **DOM Change Detection** - Detects when HubSpot page changes
+The extension can:
 
-## 🛠️ Technology Stack
+* Extract **Contacts, Deals, and Tasks** from HubSpot list views
+* Store extracted data locally using `chrome.storage.local`
+* Search and filter extracted records
+* Delete individual records
+* Export data as **JSON or CSV**
+* Synchronize stored data across browser tabs
+* Detect changes to HubSpot's dynamically rendered pages
+* Display extraction progress directly inside the HubSpot page
+* Preserve data across browser reloads
 
-| Requirement | Implementation |
-|-------------|----------------|
-| Chrome Manifest V3 | ✅ Service worker + content scripts |
-| React.js with TailwindCSS | ✅ React 18 + Tailwind 3.4 |
-| Shadow DOM | ✅ Style-isolated extraction indicator |
-| chrome.storage.local | ✅ Persistent data storage |
-| Chrome APIs | ✅ tabs, runtime, storage, scripting |
+---
 
-## 📁 Project Structure
+## 🖥️ How It Works
 
-```
-hubspot-extractor/
-├── src/
-│   ├── components/
-│   │   ├── Header.jsx      # Header with Extract button
-│   │   ├── Tabs.jsx        # Tab navigation
-│   │   ├── SearchBar.jsx   # Search input
-│   │   ├── RecordList.jsx  # Record cards display
-│   │   ├── Footer.jsx      # Footer with stats
-│   │   ├── Toast.jsx       # Toast notifications
-│   │   └── Icons.jsx       # SVG icons
-│   ├── App.jsx             # Main React app
-│   ├── main.jsx            # Entry point
-│   └── index.css           # TailwindCSS styles
-├── public/
-│   ├── manifest.json       # Chrome Extension manifest
-│   ├── background.js       # Service worker
-│   ├── content.js          # DOM extraction script
-│   └── icons/              # Extension icons
-├── dist/                   # Built extension (load this in Chrome)
-├── tailwind.config.js      # Tailwind configuration
-├── vite.config.js          # Vite build configuration
-└── package.json
-```
-
-## 🚀 Installation
-
-### Step 1: Build the Extension
-```bash
-cd hubspot-extractor
-npm install
-npm run build
-```
-
-### Step 2: Load in Chrome
-1. Open Chrome and navigate to `chrome://extensions/`
-2. Enable **Developer mode** (toggle in top-right corner)
-3. Click **Load unpacked**
-4. Select the `dist` folder inside `hubspot-extractor`
-
-### Step 3: Use the Extension
-1. Navigate to [HubSpot CRM](https://app.hubspot.com) and log in
-2. Go to Contacts, Deals, or Tasks list view
-3. Click the extension icon in Chrome toolbar
-4. Click **Extract Now** to capture data
-
-## 🔧 DOM Selection Strategy
-
-### Overview
-The extension uses a multi-layer approach to extract data from HubSpot's dynamic React-based UI:
-
-### 1. CSS Selectors (Primary Strategy)
-```javascript
-// Preferred for stable, semantic elements
-'table tbody tr'                    // Table rows
-'[data-test-id="table-row"]'       // HubSpot test attributes
-'[data-selenium-test="object-row"]' // Selenium test attributes
+```text id="mz8s4f"
+                ┌──────────────────────┐
+                │     HubSpot CRM      │
+                │                      │
+                │ Contacts / Deals /   │
+                │ Tasks                │
+                └──────────┬───────────┘
+                           │
+                           ▼
+                ┌──────────────────────┐
+                │    Content Script    │
+                │                      │
+                │ DOM Extraction        │
+                │ MutationObserver      │
+                └──────────┬───────────┘
+                           │
+                           │ Chrome Messages
+                           ▼
+                ┌──────────────────────┐
+                │   Background Worker  │
+                │      (MV3)           │
+                │                      │
+                │ Message Coordination │
+                │ Storage Operations   │
+                └──────────┬───────────┘
+                           │
+                           ▼
+                ┌──────────────────────┐
+                │ chrome.storage.local │
+                │                      │
+                │ Contacts             │
+                │ Deals                │
+                │ Tasks                │
+                └──────────┬───────────┘
+                           │
+                           ▼
+                ┌──────────────────────┐
+                │     React Popup      │
+                │                      │
+                │ Search / Filter      │
+                │ Delete / Export      │
+                │ Last Sync            │
+                └──────────────────────┘
 ```
 
-**Why CSS Selectors?**
-- Fast performance (native browser implementation)
-- Easy to maintain
-- Works well with HubSpot's data attributes
+---
 
-### 2. Column Header Mapping
-```javascript
-// Dynamic column detection
-const headers = document.querySelectorAll('table thead th');
-const nameIdx = headers.findIndex(h => h.text.includes('name'));
+## 🧠 The Interesting Part: DOM Extraction
+
+HubSpot's interface is dynamically rendered, so extracting data is not as simple as selecting a fixed set of elements.
+
+The extension uses multiple strategies depending on what is available on the page.
+
+### 1. CSS Selectors
+
+Stable and semantic selectors are preferred:
+
+```js id="15d1ba"
+'table tbody tr'
+'[data-test-id="table-row"]'
+'[data-selenium-test="object-row"]'
 ```
 
-**Approach:**
-- Scans table headers to find column indices
-- Maps data correctly regardless of column order
-- Handles custom views and hidden columns
+These provide the fastest and simplest extraction path when the required elements are available.
 
-### 3. XPath (Fallback Strategy)
-Used when CSS selectors fail:
-- Complex ancestor/descendant relationships
-- Text content matching
-- Dynamic class names
+### 2. Dynamic Column Mapping
 
-### 4. Dynamic Content Handling
-```javascript
-// MutationObserver for lazy-loaded content
-const observer = new MutationObserver((mutations) => {
-  // Detect when new data loads
-});
-observer.observe(document.body, { childList: true, subtree: true });
+Rather than relying on a hard-coded column order, the extractor examines table headers and determines where specific fields are located.
+
+For example:
+
+```text id="0v3x8e"
+Name → column 1
+Email → column 3
+Owner → column 5
 ```
 
-**Handles:**
-- React's Virtual DOM updates
-- Infinite scroll/pagination
-- Lazy-loaded table rows
+This allows extraction to continue working when users customize the visible columns or change their order.
+
+### 3. XPath Fallback
+
+When CSS selectors are insufficient, XPath is used as a fallback for more complex DOM relationships and text-based matching.
+
+### 4. Dynamic Content Detection
+
+HubSpot uses a dynamic React-based interface, so content can appear after the initial page load.
+
+The extension uses `MutationObserver` to detect DOM changes and handle:
+
+* lazy-loaded rows
+* virtual DOM updates
+* infinite scrolling
+* newly rendered table content
 
 ### 5. View Detection
-```javascript
-function detectCurrentView() {
-  const url = window.location.href;
-  if (url.includes('/contacts/')) return 'contacts';
-  if (url.includes('/deals/')) return 'deals';
-  if (url.includes('/tasks/')) return 'tasks';
-  return null;
-}
+
+The extension identifies the current HubSpot view from the page URL:
+
+```text id="mefwns"
+ /contacts/ → Contacts
+ /deals/    → Deals
+ /tasks/    → Tasks
 ```
 
-## 💾 Storage Schema
+---
 
-### Data Structure
-```javascript
+## 🔄 Message Passing Architecture
+
+Chrome extension components cannot all directly access the same browser context.
+
+The extension therefore separates responsibilities across the popup, service worker, and content script.
+
+```text id="6jxtdo"
+┌──────────────┐
+│    Popup     │
+│   React UI   │
+└──────┬───────┘
+       │
+       │ Chrome Runtime Messages
+       ▼
+┌──────────────────┐
+│ Background Worker│
+│   background.js  │
+└────────┬─────────┘
+         │
+         │ Chrome Runtime Messages
+         ▼
+┌──────────────────┐
+│  Content Script  │
+│    content.js    │
+│                  │
+│   DOM Access     │
+└────────┬─────────┘
+         │
+         ▼
+┌──────────────────┐
+│ chrome.storage   │
+│      .local      │
+└──────────────────┘
+```
+
+This keeps page-level DOM access inside the content script while the service worker coordinates communication and storage operations.
+
+---
+
+## 💾 Local Storage & Data Integrity
+
+Extracted records are stored under a shared `hubspot_data` structure.
+
+A simplified representation looks like:
+
+```json id="rj51el"
 {
   "hubspot_data": {
-    "contacts": [
-      {
-        "id": "unique-hash-timestamp",
-        "name": "John Doe",
-        "email": "john@example.com",
-        "phone": "+1 (555) 123-4567",
-        "owner": "Sales Rep",
-        "extractedAt": 1704067200000,
-        "updatedAt": 1704067200000
-      }
-    ],
-    "deals": [
-      {
-        "id": "unique-hash-timestamp",
-        "name": "Enterprise Deal",
-        "amount": 50000,
-        "stage": "Negotiation",
-        "closeDate": "2024-03-15",
-        "extractedAt": 1704067200000
-      }
-    ],
-    "tasks": [
-      {
-        "id": "unique-hash-timestamp",
-        "title": "Follow up call",
-        "dueDate": "2024-01-20",
-        "type": "Call",
-        "record": "John Doe (Contact)",
-        "extractedAt": 1704067200000
-      }
-    ],
+    "contacts": [],
+    "deals": [],
+    "tasks": [],
     "lastSync": 1704067200000
   }
 }
 ```
 
-### Data Integrity Features
+Each record contains identifiers and timestamps that allow the storage layer to distinguish new data from existing data.
 
-| Feature | Implementation |
-|---------|---------------|
-| **Deduplication** | Records keyed by unique ID; duplicates overwritten |
-| **Updates** | Newer extractions update existing records with `updatedAt` |
-| **Deletions** | Delete by ID; filtered from storage array |
-| **Race Conditions** | Lock mechanism prevents concurrent writes |
-| **Timestamps** | `extractedAt` and `updatedAt` for tracking |
+### Data integrity mechanisms
 
-## 🎨 Module Implementation
+| Concern           | Approach                                  |
+| ----------------- | ----------------------------------------- |
+| Duplicate records | Records are keyed by unique identifiers   |
+| Updates           | Newer extraction updates existing records |
+| Deletion          | Records are removed by ID                 |
+| Concurrent writes | Async lock protects storage updates       |
+| Tracking          | `extractedAt` / `updatedAt` timestamps    |
+| Persistence       | `chrome.storage.local`                    |
 
-### Module 1: Data Extraction Engine
-- Content script extracts from HubSpot's list views
-- **Contacts**: name, email, phone, contact owner
-- **Deals**: deal name, amount, stage, close date
-- **Tasks**: title, due date, task type, associated record
+The storage layer also uses map-based merging to deduplicate extracted records. ([github.com](https://github.com/2021eo3ar/Chrome-extension))
 
-### Module 2: Storage Layer
-- Uses `chrome.storage.local` for persistence
-- Handles deduplication via Map-based merging
-- Race condition protection with async lock
-- Maximum ~5MB storage capacity
+---
 
-### Module 3: Popup Dashboard (React + TailwindCSS)
-- Tabs for Contacts, Deals, Tasks
-- Real-time search/filter
-- Delete individual records
-- "Extract Now" button
-- Last sync timestamp display
-- Export to JSON/CSV
+## 📦 Data Extracted
 
-### Module 4: Visual Feedback (Shadow DOM)
-- Extraction status indicator injected into page
-- Complete style isolation from HubSpot CSS
-- Shows: loading, progress, success, error states
+### Contacts
 
-## 🔄 Message Passing Architecture
-
-```
-┌─────────────┐     ┌─────────────────┐     ┌───────────────┐
-│   Popup     │────▶│  Background.js  │────▶│ Content.js    │
-│  (React)    │     │ (Service Worker)│     │ (DOM Access)  │
-└─────────────┘     └─────────────────┘     └───────────────┘
-      │                     │                       │
-      │                     ▼                       │
-      └─────────────▶┌─────────────┐◀───────────────┘
-                     │ Chrome      │
-                     │ Storage     │
-                     └─────────────┘
+```text id="0jt0t7"
+- Name
+- Email
+- Phone
+- Contact Owner
+- Extraction timestamp
+- Update timestamp
 ```
 
-## 🧪 Testing Checklist
+### Deals
 
-- [ ] Load extension in Chrome from `dist` folder
-- [ ] Navigate to HubSpot Contacts list
-- [ ] Click "Extract Now" - verify status indicator appears
-- [ ] Check popup shows extracted contacts with correct fields
-- [ ] Switch to Deals tab, extract deals
-- [ ] Switch to Tasks tab, extract tasks
-- [ ] Search for a specific record
-- [ ] Delete a record
-- [ ] Export data as JSON
-- [ ] Export data as CSV
-- [ ] Refresh page - verify data persists
-- [ ] Open second tab - verify real-time sync
+```text id="z2lu7e"
+- Deal Name
+- Amount
+- Stage
+- Close Date
+- Extraction timestamp
+```
 
-## 📝 Development
+### Tasks
 
-```bash
-# Install dependencies
+```text id="hw4a8j"
+- Title
+- Due Date
+- Task Type
+- Associated Record
+- Extraction timestamp
+```
+
+---
+
+## 🎨 Popup Dashboard
+
+The popup is implemented using **React + Tailwind CSS**.
+
+It provides:
+
+* Contacts / Deals / Tasks tabs
+* Search and filtering
+* Delete actions
+* Extraction controls
+* Last-sync information
+* JSON export
+* CSV export
+
+The UI is intentionally kept separate from the page-level extraction logic.
+
+---
+
+## 👁️ Extraction Status UI
+
+The extension injects a status indicator into the HubSpot page using **Shadow DOM**.
+
+This provides visual feedback while keeping the extension's styles isolated from HubSpot's own CSS.
+
+The indicator supports states such as:
+
+```text id="o8n6h3"
+Loading
+   ↓
+Progress
+   ↓
+Success / Error
+```
+
+Using Shadow DOM prevents the injected UI from inheriting or accidentally modifying styles from the host application.
+
+---
+
+## 🛠️ Technology Stack
+
+| Category              | Technology                        |
+| --------------------- | --------------------------------- |
+| Extension Platform    | Chrome Manifest V3                |
+| UI                    | React 18                          |
+| Styling               | Tailwind CSS                      |
+| Build Tool            | Vite                              |
+| Browser Storage       | `chrome.storage.local`            |
+| Background Processing | Chrome Service Worker             |
+| Page Integration      | Content Scripts                   |
+| Browser APIs          | tabs, runtime, storage, scripting |
+| DOM Observation       | MutationObserver                  |
+| UI Isolation          | Shadow DOM                        |
+
+---
+
+## 📁 Project Structure
+
+```text id="5jf9x3"
+Chrome-extension/
+│
+├── public/
+│   ├── manifest.json
+│   ├── background.js
+│   ├── content.js
+│   └── icons/
+│
+├── src/
+│   ├── components/
+│   │   ├── Header.jsx
+│   │   ├── Tabs.jsx
+│   │   ├── SearchBar.jsx
+│   │   ├── RecordList.jsx
+│   │   ├── Footer.jsx
+│   │   ├── Toast.jsx
+│   │   └── Icons.jsx
+│   │
+│   ├── App.jsx
+│   ├── main.jsx
+│   └── index.css
+│
+├── tailwind.config.js
+├── vite.config.js
+├── package.json
+└── README.md
+```
+
+---
+
+## 🚀 Installation
+
+### Prerequisites
+
+* Google Chrome
+* Node.js
+* npm
+
+### 1. Clone the repository
+
+```bash id="5xyb6k"
+git clone https://github.com/2021eo3ar/Chrome-extension.git
+cd Chrome-extension
+```
+
+### 2. Install dependencies
+
+```bash id="c4y9v8"
 npm install
+```
 
-# Run development server
-npm run dev
+### 3. Build the extension
 
-# Build for production
+```bash id="hp8rsi"
 npm run build
 ```
 
-## 📄 License
+This generates the production extension bundle.
+
+### 4. Load the extension into Chrome
+
+1. Open `chrome://extensions/`
+2. Enable **Developer mode**
+3. Click **Load unpacked**
+4. Select the generated `dist` directory
+
+### 5. Use the extension
+
+1. Log in to HubSpot
+2. Open a Contacts, Deals, or Tasks list view
+3. Open the extension from the Chrome toolbar
+4. Select **Extract Now**
+5. View the extracted records in the popup dashboard
+
+---
+
+## 🧪 Manual Testing Checklist
+
+The current project can be manually verified through the following flows:
+
+* [ ] Load the extension from `dist`
+* [ ] Open HubSpot Contacts
+* [ ] Extract contact records
+* [ ] Verify extracted fields
+* [ ] Extract Deals
+* [ ] Extract Tasks
+* [ ] Search for a record
+* [ ] Delete a record
+* [ ] Export JSON
+* [ ] Export CSV
+* [ ] Reload the browser and verify persistence
+* [ ] Open another tab and verify storage synchronization
+* [ ] Verify extraction status feedback
+
+---
+
+## ⚠️ Limitations
+
+This extension extracts information from HubSpot's rendered DOM rather than through an official HubSpot API.
+
+That means changes to HubSpot's:
+
+* DOM structure
+* selectors
+* page layout
+* URL patterns
+* rendering behavior
+
+may require updates to the extraction logic.
+
+The extension also uses `chrome.storage.local`, so its persistence capacity is limited by Chrome's extension storage constraints.
+
+---
+
+## 🔮 Possible Improvements
+
+* [ ] Add automated unit/integration tests for extraction logic
+* [ ] Improve selector fallback strategies
+* [ ] Add configurable extraction fields
+* [ ] Add pagination-aware extraction controls
+* [ ] Add larger-scale data export workflows
+* [ ] Add optional backend synchronization
+* [ ] Add Chrome Web Store packaging
+* [ ] Add better telemetry/error reporting for failed extraction
+* [ ] Type the codebase with TypeScript
+
+---
+
+## 📜 License
 
 MIT License
 
 ---
 
-Built with ❤️ using React.js and TailwindCSS for the HubSpot community
+<p align="center">
+  Built with React, Chrome Extension APIs, and a lot of DOM inspection.
+</p>
